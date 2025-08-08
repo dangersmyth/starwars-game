@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Star Wars X-wing Fighter</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="game-container">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        <div class="ui-overlay">
+            <div class="lives">Shield Strength: <span id="livesCount">100%</span></div>
+            <div class="score">Score: <span id="scoreCount">0</span></div>
+            <div class="level">Level: <span id="levelCount">1</span></div>
+            <div class="high-score">High Score: <span id="highScoreCount">0</span></div>
+        </div>
+        <div id="gameOver" class="game-over hidden">
+            <h2>Game Over</h2>
+            <p>Final Score: <span id="finalScore">0</span></p>
+            <button onclick="game.restart()">Play Again</button>
+        </div>
+        <div id="levelComplete" class="level-complete hidden">
+            <h2 id="levelMessage">Level Completed!</h2>
+            <p>Shields Replenished!</p>
+            <p id="levelQuote" class="quote-text">"Stay on target"</p>
+        </div>
+        <div id="quoteDisplay" class="quote-display hidden">
+            <p id="quoteText" class="quote-text">"Lock S-foils in attack position."</p>
+        </div>
+        <div id="startScreen" class="start-screen">
+            <h1>Star Wars X-wing Fighter</h1>
+            <div class="start-options">
+                <p>Choose your audio preference:</p>
+                <button onclick="game.startGame(true)" class="start-button sound-button">
+                    🔊 Start with Sound Effects
+                </button>
+                <button onclick="game.startGame(false)" class="start-button no-sound-button">
+                    🔇 Start without Sound
+                </button>
+            </div>
+            <div class="controls-info">
+                <h3>Controls:</h3>
+                <p><strong>Arrow Keys:</strong> Move X-wing</p>
+                <p><strong>Spacebar:</strong> Fire lasers</p>
+            </div>
+        </div>
+    </div>
+    <script src="game.js"></script>
+</body>
+</html>
