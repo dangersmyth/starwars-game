@@ -103,7 +103,18 @@ class Game {
         const currentTime = Date.now();
         if (currentTime - this.lastSpawnTime > this.spawnInterval) {
             const randomY = Math.random() * (this.height - 60);
-            this.enemies.push(new Enemy(this.width, randomY, 'rightToLeft', this.currentTieSpeed || this.baseTieSpeed));
+            
+            // Starting at level 2, some TIE fighters can come in at angles
+            let angle = 0; // Default horizontal movement
+            if (this.level >= 2) {
+                // 60% chance for horizontal, 40% chance for angled movement
+                if (Math.random() < 0.4) {
+                    // Random angle between -30 and +30 degrees (converted to radians)
+                    angle = (Math.random() - 0.5) * Math.PI / 3; // -30° to +30°
+                }
+            }
+            
+            this.enemies.push(new Enemy(this.width, randomY, 'rightToLeft', this.currentTieSpeed || this.baseTieSpeed, angle));
             this.lastSpawnTime = currentTime;
         }
     }
@@ -114,13 +125,27 @@ class Game {
             
             // Handle enemies that reach the left edge
             if (enemy.direction === 'rightToLeft' && enemy.x < -enemy.width) {
-                // Turn around and pursue from behind
+                // Turn around and pursue from behind with potential angle
                 enemy.direction = 'leftToRight';
                 enemy.x = -enemy.width; // Keep at left edge
-                enemy.speed = 1; // Slightly slower when pursuing
+                
+                // Give returning enemies a potential angle too (level 2+)
+                let returnAngle = 0;
+                if (this.level >= 2 && Math.random() < 0.3) { // 30% chance for angled return
+                    returnAngle = (Math.random() - 0.5) * Math.PI / 4; // -22.5° to +22.5°
+                }
+                
+                // Recalculate velocity for left-to-right movement
+                const returnSpeed = 1; // Slightly slower when pursuing
+                enemy.vx = Math.cos(returnAngle) * returnSpeed;
+                enemy.vy = Math.sin(returnAngle) * returnSpeed;
+                enemy.speed = returnSpeed;
+                enemy.angle = returnAngle;
             }
-            // Remove pursuing enemies that go off the right edge
-            else if (enemy.direction === 'leftToRight' && enemy.x > this.width) {
+            // Remove enemies that go completely off screen (any edge)
+            else if (enemy.x > this.width + enemy.width || 
+                     enemy.y > this.height + enemy.height || 
+                     enemy.y < -enemy.height) {
                 this.enemies.splice(index, 1);
             }
         });
@@ -583,13 +608,23 @@ class Background {
 }
 
 class Enemy {
-    constructor(x, y, direction, speed = 1.5) {
+    constructor(x, y, direction, speed = 1.5, angle = 0) {
         this.x = x;
         this.y = y;
         this.width = 50;
         this.height = 40;
         this.speed = speed;
         this.direction = direction;
+        this.angle = angle; // Movement angle in radians
+        
+        // Calculate velocity components based on angle
+        if (direction === 'rightToLeft') {
+            this.vx = -Math.cos(angle) * speed; // Always negative for right-to-left
+            this.vy = Math.sin(angle) * speed;  // Can be positive or negative for angle
+        } else {
+            this.vx = Math.cos(angle) * speed;  // Always positive for left-to-right
+            this.vy = Math.sin(angle) * speed;  // Can be positive or negative for angle
+        }
         
         this.image = new Image();
         this.image.src = 'assets/images/tie_fighter_sprite.svg';
@@ -601,11 +636,9 @@ class Enemy {
     }
     
     update() {
-        if (this.direction === 'rightToLeft') {
-            this.x -= this.speed;
-        } else if (this.direction === 'leftToRight') {
-            this.x += this.speed;
-        }
+        // Use velocity components for angled movement
+        this.x += this.vx;
+        this.y += this.vy;
     }
     
     shoot(laserArray, target, game) {
