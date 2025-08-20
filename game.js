@@ -104,17 +104,35 @@ class Game {
         if (currentTime - this.lastSpawnTime > this.spawnInterval) {
             const randomY = Math.random() * (this.height - 60);
             
-            // Starting at level 2, some TIE fighters can come in at angles
-            let angle = 0; // Default horizontal movement
-            if (this.level >= 2) {
-                // 60% chance for horizontal, 40% chance for angled movement
-                if (Math.random() < 0.4) {
-                    // Random angle between -30 and +30 degrees (converted to radians)
-                    angle = (Math.random() - 0.5) * Math.PI / 3; // -30° to +30°
-                }
+            // Determine spawn side - Level 4+: 1 in 3 from left, 2 in 3 from right
+            let spawnFromLeft = false;
+            let spawnDirection = 'rightToLeft';
+            let spawnX = this.width;
+            
+            if (this.level >= 4 && Math.random() < 0.333) { // 1 in 3 chance
+                spawnFromLeft = true;
+                spawnDirection = 'leftToRight';
+                spawnX = -50; // Start off-screen to the left
             }
             
-            this.enemies.push(new Enemy(this.width, randomY, 'rightToLeft', this.currentTieSpeed || this.baseTieSpeed, angle));
+            // Level 3+: 20% chance for tracking TIE fighter
+            if (this.level >= 3 && Math.random() < 0.2) {
+                this.enemies.push(new TrackingEnemy(spawnX, randomY, spawnDirection, this.currentTieSpeed || this.baseTieSpeed, this.player));
+            } else {
+                // Regular TIE fighter spawn logic
+                // Starting at level 2, some TIE fighters can come in at angles
+                let angle = 0; // Default horizontal movement
+                if (this.level >= 2) {
+                    // 60% chance for horizontal, 40% chance for angled movement
+                    if (Math.random() < 0.4) {
+                        // Random angle between -30 and +30 degrees (converted to radians)
+                        angle = (Math.random() - 0.5) * Math.PI / 3; // -30° to +30°
+                    }
+                }
+                
+                this.enemies.push(new Enemy(spawnX, randomY, spawnDirection, this.currentTieSpeed || this.baseTieSpeed, angle));
+            }
+            
             this.lastSpawnTime = currentTime;
         }
     }
@@ -123,29 +141,68 @@ class Game {
         this.enemies.forEach((enemy, index) => {
             enemy.update();
             
-            // Handle enemies that reach the left edge
-            if (enemy.direction === 'rightToLeft' && enemy.x < -enemy.width) {
-                // Turn around and pursue from behind with potential angle
-                enemy.direction = 'leftToRight';
-                enemy.x = -enemy.width; // Keep at left edge
-                
-                // Give returning enemies a potential angle too (level 2+)
-                let returnAngle = 0;
-                if (this.level >= 2 && Math.random() < 0.3) { // 30% chance for angled return
-                    returnAngle = (Math.random() - 0.5) * Math.PI / 4; // -22.5° to +22.5°
+            // Handle regular enemies reaching screen edges
+            if (enemy.constructor.name === 'Enemy') {
+                // Right-to-left enemies reaching left edge
+                if (enemy.direction === 'rightToLeft' && enemy.x < -enemy.width) {
+                    // Turn around and pursue from behind with potential angle
+                    enemy.direction = 'leftToRight';
+                    enemy.x = -enemy.width; // Keep at left edge
+                    
+                    // Give returning enemies a potential angle too (level 2+)
+                    let returnAngle = 0;
+                    if (this.level >= 2 && Math.random() < 0.3) { // 30% chance for angled return
+                        returnAngle = (Math.random() - 0.5) * Math.PI / 4; // -22.5° to +22.5°
+                    }
+                    
+                    // Recalculate velocity for left-to-right movement
+                    const returnSpeed = 1; // Slightly slower when pursuing
+                    enemy.vx = Math.cos(returnAngle) * returnSpeed;
+                    enemy.vy = Math.sin(returnAngle) * returnSpeed;
+                    enemy.speed = returnSpeed;
+                    enemy.angle = returnAngle;
                 }
-                
-                // Recalculate velocity for left-to-right movement
-                const returnSpeed = 1; // Slightly slower when pursuing
-                enemy.vx = Math.cos(returnAngle) * returnSpeed;
-                enemy.vy = Math.sin(returnAngle) * returnSpeed;
-                enemy.speed = returnSpeed;
-                enemy.angle = returnAngle;
+                // Left-to-right enemies reaching right edge
+                else if (enemy.direction === 'leftToRight' && enemy.x > this.width) {
+                    // Turn around and pursue from behind with potential angle
+                    enemy.direction = 'rightToLeft';
+                    enemy.x = this.width; // Keep at right edge
+                    
+                    // Give returning enemies a potential angle too (level 2+)
+                    let returnAngle = 0;
+                    if (this.level >= 2 && Math.random() < 0.3) { // 30% chance for angled return
+                        returnAngle = (Math.random() - 0.5) * Math.PI / 4; // -22.5° to +22.5°
+                    }
+                    
+                    // Recalculate velocity for right-to-left movement
+                    const returnSpeed = 1; // Slightly slower when pursuing
+                    enemy.vx = -Math.cos(returnAngle) * returnSpeed;
+                    enemy.vy = Math.sin(returnAngle) * returnSpeed;
+                    enemy.speed = returnSpeed;
+                    enemy.angle = returnAngle;
+                }
             }
-            // Remove enemies that go completely off screen (any edge)
-            else if (enemy.x > this.width + enemy.width || 
-                     enemy.y > this.height + enemy.height || 
-                     enemy.y < -enemy.height) {
+            // Handle tracking enemies reaching screen edges
+            else if (enemy.constructor.name === 'TrackingEnemy') {
+                // Right-to-left tracking enemies reaching left edge
+                if (enemy.direction === 'rightToLeft' && enemy.x < -enemy.width) {
+                    // Turn around and pursue from behind, but keep tracking behavior
+                    enemy.direction = 'leftToRight';
+                    enemy.x = -enemy.width; // Keep at left edge
+                    enemy.vx = enemy.speed; // Update velocity for left-to-right
+                }
+                // Left-to-right tracking enemies reaching right edge
+                else if (enemy.direction === 'leftToRight' && enemy.x > this.width) {
+                    // Turn around and pursue from behind, but keep tracking behavior
+                    enemy.direction = 'rightToLeft';
+                    enemy.x = this.width; // Keep at right edge
+                    enemy.vx = -enemy.speed; // Update velocity for right-to-left
+                }
+            }
+            
+            // Remove enemies that go completely off screen (any edge) after turning
+            if (enemy.x < -enemy.width * 2 || enemy.x > this.width + enemy.width * 2 || 
+                enemy.y > this.height + enemy.height || enemy.y < -enemy.height) {
                 this.enemies.splice(index, 1);
             }
         });
@@ -840,6 +897,100 @@ class Explosion {
     
     isFinished() {
         return this.age >= this.lifetime;
+    }
+}
+
+class TrackingEnemy {
+    constructor(x, y, direction, speed = 1.5, target) {
+        this.x = x;
+        this.y = y;
+        this.width = 50;
+        this.height = 40;
+        this.speed = speed;
+        this.direction = direction;
+        this.target = target; // Reference to the X-wing player
+        this.trackingSpeed = 2; // Speed at which it tracks vertically
+        this.originalDirection = direction; // Track original spawn direction
+        
+        // Initialize horizontal movement
+        this.vx = direction === 'rightToLeft' ? -speed : speed;
+        this.vy = 0; // Will be calculated based on tracking
+        
+        this.image = new Image();
+        this.image.src = 'assets/images/tie_fighter_sprite.svg';
+        this.imageLoaded = false;
+        
+        this.image.onload = () => {
+            this.imageLoaded = true;
+        };
+    }
+    
+    update() {
+        // Horizontal movement based on direction
+        this.x += this.vx;
+        
+        // Vertical tracking - move towards X-wing's Y position
+        const targetY = this.target.y + this.target.height / 2;
+        const myY = this.y + this.height / 2;
+        const yDifference = targetY - myY;
+        
+        // Calculate vertical velocity to track the X-wing
+        if (Math.abs(yDifference) > 5) { // Dead zone to prevent jittery movement
+            this.vy = Math.sign(yDifference) * Math.min(this.trackingSpeed, Math.abs(yDifference) * 0.1);
+        } else {
+            this.vy = 0; // Stop moving if close enough
+        }
+        
+        // Apply vertical movement
+        this.y += this.vy;
+        
+        // Keep within screen bounds
+        this.y = Math.max(0, Math.min(this.y, 600 - this.height));
+    }
+    
+    shoot(laserArray, target, game) {
+        const laserDirection = this.direction === 'rightToLeft' ? 'left' : 'right';
+        const laserSpeed = this.direction === 'rightToLeft' ? -6 : 6;
+        const laserX = this.direction === 'rightToLeft' ? this.x : this.x + this.width;
+        
+        laserArray.push(new Laser(
+            laserX,
+            this.y + this.height/2,
+            laserSpeed,
+            '#ff0000',
+            laserDirection
+        ));
+        
+        // Play TIE fighter laser sound
+        if (game && game.playSound) {
+            game.playSound('tieLaser');
+        }
+    }
+    
+    render(ctx) {
+        if (this.imageLoaded) {
+            ctx.save();
+            
+            // Add slight visual indicator for tracking TIE fighters (red tint)
+            ctx.filter = 'hue-rotate(15deg) saturate(1.2)';
+            
+            if (this.direction === 'rightToLeft') {
+                // Mirror the image for right-to-left movement
+                ctx.scale(-1, 1);
+                ctx.drawImage(this.image, -this.x - this.width, this.y, this.width, this.height);
+            } else {
+                // Normal orientation for left-to-right movement
+                ctx.drawImage(this.image, this.x, this.y, this.width, this.height);
+            }
+            
+            ctx.restore();
+        } else {
+            // Fallback rectangle while image loads (with red tint for tracking)
+            ctx.save();
+            ctx.fillStyle = '#884444'; // Slightly red-tinted
+            ctx.fillRect(this.x, this.y, this.width, this.height);
+            ctx.restore();
+        }
     }
 }
 
